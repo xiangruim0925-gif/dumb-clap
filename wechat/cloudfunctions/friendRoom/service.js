@@ -16,11 +16,10 @@ async function handle(db,openid,input,clock=Date.now,generate=nextCode){
   if(!openid||!commands.has(input?.op))return {error:'无效的房间请求'};
   const {op,code,hero,move,round,match,seq,ready}=input;
   if(op!=='create' && (typeof code!=='string'||!/^[1-9]\d{5}$/.test(code)))return expired();
-  // Keep existing three-hero clients operational until both friends update.
-  // Old builds cannot render a dragon, including on the rematch screen.
-  const roster=input.roster===4?4:3;
+  // Keep older clients on their own roster until both friends update.
+  const roster=input.roster===5?5:input.roster===4?4:3;
   const mismatch=()=>({error:'双方版本不同，请重新打开同一版小游戏再建房'});
-  if(roster===3&&hero==='aobing')return mismatch();
+  if((roster===3&&hero==='aobing')||(roster<5&&hero==='hole'))return mismatch();
   const table=db.collection('dumb_clap_rooms');
   const read=async _id=>{
     const query=table.where({_id});

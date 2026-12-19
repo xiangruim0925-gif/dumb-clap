@@ -188,7 +188,6 @@ function startMini(host,Duel,Arena,AudioKit,createView,Replay) {
     const player=m.players[0];
     if(!Duel.canUse(player,index)){
       if(index===4){if(player.hero==='queen')tip('蜂刺已用完',670);}
-      else if(index===5&&player.ebbing)tip('退潮中 · 下回合可用',840);
       else tip('还差 '+(Duel.costFor(player,index)-player.energy)+' 点能量',670);
       return;
     }

@@ -35,10 +35,12 @@ document.getElementById("loadingLogo").src=window.clapArt.logo;
   'use strict';
   const LIFE = 3;
   const STINGS = 2;
+  const POISON = 2;
+  const HOLES = 2;
   const heroes = {
     queen: {
       name: '蜂王', trait: '蜂刺', icon: 4,
-      description: '每局有两次免费蜂刺，威力等同普攻。两次都被防住，蜂王会中毒身亡。'
+      description: '每局有两次免费蜂刺，被防住会返还本次消耗。两次都被防住会中毒，被洞吸收不累计反噬。'
     },
     bear: {
       name: '熊战士', trait: '强攻', icon: 5,
@@ -46,11 +48,15 @@ document.getElementById("loadingLogo").src=window.clapArt.logo;
     },
     mantis: {
       name: '螳螂战士', trait: '双镰', icon: 6, breakCost: 2,
-      description: '破防只消耗 2 点能量。两次蓄能之间可以穿插防御，破防威力不变。'
+      description: '开局有 1 点能量。破防只消耗 2 点能量。两次蓄能之间可以穿插防御，破防威力不变。'
     },
     aobing: {
       name: '敖饼', trait: '海汐', icon: 7,
-      description: '没有破防。海汐耗 1 点，遇防御扣对方 1 血，遇蓄能夺走本次能量。怕攻击，用后退潮一回合。'
+      description: '开局有 1 点能量，没有破防。海汐耗 1 点，遇防御扣对方 1 血，遇蓄能夺走本次能量，与普攻抵消。输给蜂刺和破防，可连续使用。'
+    },
+    hole: {
+      name: '海洞', trait: '洞', icon: 8,
+      description: '每局前两次洞免费，之后各消耗 1 点能量。洞吸收攻击并回能。破防反击额外获得 1 点能量，海汐反击只返还消耗；破防、海汐和熊普攻会反击，蜂刺不累计反噬。'
     }
   };
   const moves = [
@@ -59,35 +65,49 @@ document.getElementById("loadingLogo").src=window.clapArt.logo;
     { id: 'strike', name: '攻击', cost: 1, power: 1, text: '消耗 1 点能量，命中造成 1 点伤害。' },
     { id: 'break', name: '破防', cost: 3, power: 2, text: '击穿防御，压过普攻和蜂刺，造成 1 点伤害。' },
     { id: 'sting', name: '蜂刺', cost: 0, power: 1, text: heroes.queen.description },
-    { id: 'tide', name: '海汐', cost: 1, power: 0, text: heroes.aobing.description }
+    { id: 'tide', name: '海汐', cost: 1, power: 0, text: heroes.aobing.description },
+    { id: 'hole', name: '洞', cost: 1, power: 0, text: heroes.hole.description }
   ];
   // Move IDs are stable in room messages and replays. The fourth button (F)
   // is a slot, not always move 3.
-  const defaults=[0,1,2,3], hive=[...defaults,4], ocean=[0,1,2,5];
-  const skillsFor = p => p.hero==='aobing' ? ocean : p.hero==='queen' ? hive : defaults;
+  const defaults=[0,1,2,3], hive=[...defaults,4], ocean=[0,1,2,5], voidSkills=[0,1,2,6];
+  const skillsFor = p => p.hero==='aobing' ? ocean : p.hero==='hole' ? voidSkills :
+    p.hero==='queen' ? hive : defaults;
   const start = (picks = ['queen', 'bear']) => picks.map(hero => ({
-    hero, life: LIFE, energy: 0, stings: hero === 'queen' ? STINGS : 0, blocked: 0
+    hero, life: LIFE, energy: hero === 'mantis' || hero === 'aobing' ? 1 : 0,
+    stings: hero === 'queen' ? STINGS : 0, blocked: 0, holes: hero === 'hole' ? HOLES : 0
   }));
   // Only the energy price varies by hero. All breaks share the same priority.
   const costFor = (state, index) => index === 3
     ? heroes[state.hero]?.breakCost ?? moves[index].cost
-    : moves[index].cost;
+    : index === 6 && state.holes > 0 ? 0 : moves[index].cost;
   const canUse = (state, index) => skillsFor(state).includes(index) &&
     state.life > 0 && state.energy >= costFor(state,index) &&
-    (index !== 4 || state.stings > 0) && (index !== 5 || !state.ebbing);
-  const atRisk = p => p.hero === 'queen' && p.blocked === 1 && p.stings === 1;
+    (index !== 4 || state.stings > 0);
+  const atRisk = p => p.hero === 'queen' && p.blocked === POISON - 1;
 
   function resolve(players, choices) {
     const used = players.map((p,i) => canUse(p, choices[i]) ? choices[i] : 0);
     const next = players.map((p,i) => {
       const after = { ...p, energy: p.energy - costFor(p,used[i]) };
       if (used[i] === 4) after.stings--;
-      if (p.hero === 'aobing') after.ebbing = used[i] === 5;
+      if (used[i] === 6 && p.holes > 0) after.holes--;
+      if (used[i] === 6 && [2,3,4,5].includes(used[1-i])) after.energy+=costFor(p,6)+1;
       return after;
     });
-    // Tide only punishes passive choices. All damaging attacks outrank it.
+    if(used[0]===6&&used[1]===6){
+      return {next,used,hit:-1,leader:-1,kind:'clash',winner:-1};
+    }
+    // Tide punishes passive choices, clashes with strikes and loses to other attacks.
     const tide=used.indexOf(5);
     if(tide!==-1 && used[1-tide]===5){
+      return {next,used,hit:-1,leader:-1,kind:'clash',winner:-1};
+    }
+    if(tide!==-1 && used[1-tide]===6){
+      next[tide].life--;next[1-tide].energy--;
+      return {next,used,hit:tide,leader:tide,kind:'counter',winner:next[tide].life===0?1-tide:-1};
+    }
+    if(tide!==-1 && used[1-tide]===2){
       return {next,used,hit:-1,leader:-1,kind:'clash',winner:-1};
     }
     if(tide!==-1 && used[1-tide]===0){
@@ -108,13 +128,21 @@ document.getElementById("loadingLogo").src=window.clapArt.logo;
     let kind, hit = -1;
     if (leader === -1) {
       kind = a ? 'clash' : used.every(x => x === 0) ? 'charge' : used.every(x => x === 1) ? 'guard' : 'wait';
-    } else if (used[1-leader] === 1 && moves[used[leader]].power === 1) {
+    } else if (used[1-leader] === 6 && (used[leader] === 3 || (players[leader].hero === 'bear' && used[leader] === 2))) {
+      hit = leader;
+      next[hit].life--;
+      if (used[leader] === 3) next[1-leader].energy++;
+      kind = 'counter';
+    } else if (used[1-leader] === 6 || (used[1-leader] === 1 && moves[used[leader]].power === 1)) {
       kind = 'block';
       // A sting lost in a clash or to a stronger attack was not blocked.
-      if (used[leader] === 4 && ++next[leader].blocked === STINGS) {
-        kind = 'poison';
-        hit = leader;
-        next[hit].life = 0;
+      if (used[leader] === 4) {
+        next[leader].stings++;
+        if (used[1-leader] !== 6 && ++next[leader].blocked === POISON) {
+          kind = 'poison';
+          hit = leader;
+          next[hit].life = 0;
+        }
       }
     } else {
       hit = 1-leader;
@@ -139,7 +167,8 @@ document.getElementById("loadingLogo").src=window.clapArt.logo;
       4 + count(0) + (other.life === 1 ? 3 : 0) + (self.hero === 'bear' && armed ? 3 : 0),
       45,
       atRisk(self) ? (punish ? 1 : 2) : (punish ? 3 : 7) + count(0),
-      (armed ? 2 : 5) + count(1)*5 + count(0)
+      (armed ? 2 : 5) + count(1)*5 + count(0),
+      (armed ? 6 : 1) + count(2)*2 + count(3) + count(4)*2 + count(5)
     ].map((w,i) => canUse(self,i) ? w : 0);
     let n = random() * weights.reduce((a,b) => a + b, 0);
     for (let i=0; i<weights.length; i++) {
@@ -148,7 +177,7 @@ document.getElementById("loadingLogo").src=window.clapArt.logo;
     }
     return 0;
   }
-  const api = { LIFE, STINGS, heroes, moves, start, skillsFor, costFor, atRisk, canUse, resolve, cpu };
+  const api = { LIFE, STINGS, POISON, HOLES, heroes, moves, start, skillsFor, costFor, atRisk, canUse, resolve, cpu };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Duel = api;
 })(typeof globalThis==='undefined'?this:globalThis);
@@ -298,7 +327,8 @@ const ORBS = {
   queen:  {color:'#ce48ff', back:[.224,.596], front:[-.10,.51]},
   bear:   {color:'#ff7926', back:[.216,.630], front:[-.09,.51]},
   aobing: {color:'#19eaff', back:[.284,.438], front:[-.234,.235]},
-  mantis: {color:'#8fff39', back:[.250,.586], front:[-.177,.586]}
+  mantis: {color:'#8fff39', back:[.250,.586], front:[-.177,.586]},
+  hole: {color:'#3aa9ff', back:[0,.45], front:[0,.45]}
 };
 const TEAMS = ['#08dfff', '#ff572c'];
 const TAU = 2 * Math.PI;
@@ -400,6 +430,14 @@ class Arena {
 
   person(actor) {
     const {side,hero,pose,x,y,size,home,dead} = actor;
+    if(hero==='hole'){
+      const radius=size*.30,cy=y-size*.45;
+      const c=this.c;c.save();if(dead)c.globalAlpha=1-dead*.82;
+      this.glow(x,cy,radius*1.35,'#168cff',.7);
+      this.ellipse(x,cy,radius,radius,'#3aa9ff');
+      this.ellipse(x,cy,radius*.84,radius*.84,'#000208');
+      c.restore();return;
+    }
     const sheet = hero + (!home && !side ? '-back' : '');
     const [left,top,right,bottom,pivot,base] = FRAMES[sheet][pose];
     const s = size / 604;
@@ -548,17 +586,18 @@ class Arena {
     const reduced = state.prefs.motion === 'reduced';
     const result = home ? null : state.result;
     const move = result ? result.used[side] : -1;
+    const attack = move>=2 && move!==6;
     const clap = !home && !result && p<.29;
     a.move = move;
-    a.pose = result && p < .90 ? (move>=2 ? 3 : move+1) : clap ? 1 : 0;
+    a.pose = result && p < .90 ? (attack ? 3 : move+1) : clap ? 1 : 0;
     // An arcing leap follows the same diagonal as the line between the bases.
-    const dash = move >= 2 ? easeOut(p/.31)*(1-easeOut((p-.65)/.35)) : 0;
+    const dash = attack ? easeOut(p/.31)*(1-easeOut((p-.65)/.35)) : 0;
     const recoil = result?.hit===side && t>0 ? Math.sin(Math.PI*clamp01(t/.91)) : 0;
     const travel = ((queen ? .12:.27)*dash-.11*recoil) * size * (reduced ? .15:1);
     a.x+=dir*travel;
     a.ground-=dir*travel*.25;
     const lift = queen ? .117 + (reduced ? 0 : .022*Math.sin(time*3.4+side)) : 0;
-    const leap = !reduced && move>=2 ? .06*Math.sin(Math.PI*clamp01(p/.32)) : 0;
+    const leap = !reduced && attack ? .06*Math.sin(Math.PI*clamp01(p/.32)) : 0;
     a.dead = result?.winner===1-side ? easeOut((t-.15)/.85) : 0;
     a.y = a.ground-size*(lift*(1-a.dead) + leap + .055*recoil);
     if (recoil && result.kind !== 'poison') a.pose = 0;
@@ -723,8 +762,8 @@ class Arena {
     const phase = clamp01((p-.092)/(.39-.092));
     for (const actor of actors) {
       const {move,side,dir,x,y,size,queen,color} = actor;
-      if (move<2 || p<.092 || t>=0) continue;
-      const both = actors[1-side].move>=2;
+      if (move<2 || move===6 || p<.092 || t>=0) continue;
+      const both = actors[1-side].move>=2 && actors[1-side].move!==6;
       const wins = result.leader===side;
       if (both && !wins && target && phase>=.5) continue;
       const launch = [x+dir*size*(queen ? .31:.39), y-size*(queen ? .28:actor.hero==='aobing' ? .67:.47)];
@@ -796,7 +835,7 @@ class Arena {
     const home=state.page==='home';
     const reduced=state.prefs.motion==='reduced';
     const result=home?null:state.result;
-    const impact=result && result.used.some(m=>m>=2);
+    const impact=result && result.used.some(m=>m>=2&&m!==6);
     const t=(p-.39)/.61;
     const shake=!reduced && impact && t>=0 ? Math.pow(1-t,5)*h*.009 : 0;
     c.clearRect(0,0,w,h);
@@ -936,7 +975,7 @@ class AudioKit {
       this.burst(4600, 1000, .32, .9);
       this.tone(1060, 910, .31, .28);
       this.tone(1662, 1700, .47, .15);
-    } else if (kind === 'break' || kind === 'hit' || kind === 'advantage') {
+    } else if (kind === 'break' || kind === 'hit' || kind === 'advantage' || kind === 'counter') {
       this.tone(150, 41, .43, .87);
       this.tone(285, 76, .19, .36, .006, 'triangle');
       this.burst(1110, 145, .35, 1.6);
@@ -1013,7 +1052,23 @@ function createView(host,s,arena,images,Duel) {
     c.save();shape(x,y,b,d,r);c.clip();c.drawImage(img,sx,sy,sw,sh,x,y,b,d);c.restore();
     if(stroke)box(x,y,b,d,r,null,stroke,line);
   }
+  function holeArt(x,y,size){
+    c.save();shape(x,y,size,size,Math.round(size*.17));c.clip();
+    c.fillStyle='#000208';c.fillRect(x,y,size,size);
+    c.shadowColor='#168cff';c.shadowBlur=size*.16;
+    c.strokeStyle='#3aa9ff';c.lineWidth=Math.max(2,size*.075);
+    c.beginPath();c.arc(x+size/2,y+size/2,size*.37,0,Math.PI*2);c.stroke();
+    c.shadowBlur=0;c.strokeStyle='#b0eaff';c.lineWidth=Math.max(1,size*.018);
+    c.beginPath();c.arc(x+size/2,y+size/2,size*.41,Math.PI*1.1,Math.PI*1.75);c.stroke();
+    c.restore();
+  }
   function portrait(id,x,y,size,active,color=blue){
+    if(id==='hole'){
+      box(x,y,size,size,12,'#000208');
+      holeArt(x,y,size);
+      box(x,y,size,size,12,null,active?color:'#8595b7',active?4:1.6);
+      return;
+    }
     const [a,b,sw]=face[id];
     box(x,y,size,size,12,fade(y,size,ink,active?color:'#465376'));
     c.save();
@@ -1023,6 +1078,7 @@ function createView(host,s,arena,images,Duel) {
     c.restore();
   }
   function skill(i,x,y,size) {
+    if(i===8){holeArt(x,y,size);box(x,y,size,size,Math.round(size*.17),'#edf6ff9c',1.8);return;}
     const im=i===7?images['tide-art']:i===6?images['mantis-art']:images.glyphs;
     const n=i>=6?im.width:im.width/3;
     const m=i>=6?0:i;
@@ -1158,14 +1214,15 @@ function createView(host,s,arena,images,Duel) {
     const px=x+(tall?18:100);
     text(hero.trait,px,yy+9,19,'#ffe38d','left');
     const notes={
-      queen:'开局两次免费蜂刺。两次都被防住，蜂王中毒身亡。',
+      queen:'蜂刺被防会返还；洞不累计反噬，其他两次反噬。',
       bear:'同级攻击对撞获胜。两只熊同级对撞时互相抵消。',
-      mantis:'破防只需 2 点能量，两次蓄能之间可以穿插防御。'
+      mantis:'开局 1 能量，破防只需 2 点，蓄能之间可穿插防御。',
+      hole:'前两次免费，之后耗 1 能量；破防反击额外回能，海汐只返还。'
     };
     const width=bw-(px-x)-13;
     if(person.hero==='aobing'){
-      text('替代破防，耗 1 能。遇防御扣对方 1 血，',px,yy+37,17,light,'left',width,0,false,600);
-      text('遇蓄能夺能。怕攻击，隔回合可用。',px,yy+60,17,light,'left',width,0,false,600);
+      text('开局 1 能量。海汐耗 1 能，克防御蓄能，',px,yy+37,17,light,'left',width,0,false,600);
+      text('与普攻抵消，怕蜂刺破防，可连续使用。',px,yy+60,17,light,'left',width,0,false,600);
     }else lines(notes[person.hero],px,yy+37,tall?18:17,width,1.28);
   }
   function menu(){
@@ -1243,7 +1300,7 @@ function createView(host,s,arena,images,Duel) {
       box(px+5+dx,y+37,(bar-5)/3-5,18,4,alive?fade(y+37,18,clr,side?'#f53736':'#049cff'):'#344260');
     }
     const cost=Duel.costFor(p,Duel.skillsFor(p)[3]), risk=Duel.atRisk(p);
-    const trait=p.hero==='aobing'?(p.ebbing?'海汐 · 退潮':'海汐 · 1 能量'):p.hero==='queen'?(risk?'再挡反噬':'蜂刺 ×'+p.stings):p.hero==='mantis'?'双镰 · 2 点破防':'强攻 · 同级胜';
+    const trait=p.hero==='aobing'?'海汐 · 1 能量':p.hero==='queen'?(risk?'再挡反噬':'蜂刺 ×'+p.stings):p.hero==='mantis'?'双镰 · 2 点破防':p.hero==='hole'?(p.holes?'洞 ×'+p.holes:'洞 · 1 点能量'):'强攻 · 同级胜';
     const bw=Math.min(bar,276);
     const ox=side?px+bar-bw:px;
     box(ox,y+62,bw,36,9,'#0b1736ee');
@@ -1271,7 +1328,7 @@ function createView(host,s,arena,images,Duel) {
       skill(i===5?7:dual?6:i,tall?x+(bw-size)/2:x+13,y+12,size);c.restore();
       const tx=tall?x+bw/2:x+bw*.714;
       text(move.name,tx,y+(tall?109:34),tall?25:24,ok?'#fff':'#9aa8ba');
-      const info=i===5&&p.ebbing?'退潮中':i===4?(p.stings?'剩 '+p.stings+' 次':'用完'):cost<0?'能量 +1':cost===0?'无消耗':'能量 −'+cost;
+      const info=i===4?(p.stings?'剩 '+p.stings+' 次':'用完'):i===6&&p.holes>0?'免费 · 剩 '+p.holes+' 次':cost<0?'能量 +1':cost===0?'无消耗':'能量 −'+cost;
       text(info,tx,y+(tall?140:65),18,!ok?'#a6afc3':i===4?'#ebb5ff':i===0?'#61f4df':i===1?blue:yellow,'center',bw*.52+15);
       if(!tall&&host.desktop) {
         box(x-6,y-8,33,29,7,'#f9fbff',ink);
@@ -1355,8 +1412,9 @@ function createView(host,s,arena,images,Duel) {
       for(const i of [0,1])strip(Duel.moves[r.used[i]].name,w*(i?.76:.24),
           tall?h*(i?.205:.442):h*(i?.207:.26),22,135,i?red:blue);
       const outcomes={charge:'双双蓄能',guard:'双方防御',wait:'蓄能 +1',clash:'抵消！',block:'挡住了！',
-        tide:'海汐命中！',undertow:'海汐夺能！',hit:'命中！',advantage:'强攻压制！',break:'破防！',poison:'蜂毒反噬！'};
+        tide:'海汐命中！',undertow:'海汐夺能！',hit:'命中！',advantage:'强攻压制！',break:'破防！',poison:'蜂毒反噬！',counter:'洞 · 反击！'};
       if(r.kind==='block'&&r.used.includes(4))outcomes.block='蜂刺被挡！';
+      if(r.kind==='block'&&r.used.includes(6))outcomes.block='洞 · 吸收！';
       if(r.kind==='hit'&&r.used[r.leader]===4)outcomes.hit='蜂刺命中！';
       if(hit)text(outcomes[r.kind],cx,tall?h*.32:h*.265,51,r.kind==='undertow'||r.kind==='tide'?blue:yellow,'center',w*.46,11,true);
       label=s.replay||s.room||r.winner>=0?'双方亮招':s.choice===null?'可预选下一招':'下轮 · '+Duel.moves[s.choice].name;
@@ -1387,7 +1445,7 @@ function createView(host,s,arena,images,Duel) {
     const replayable=s.recording?.rounds.length&&!mine?.ready;
     const d=(can?532:352)+(replayable?83:0);
     const {y}=modal(tall?568:540,d,won?'你赢了！':'惜败！');
-    const reason={poison:'两次蜂刺被挡，蜂王中毒身亡',advantage:'熊战士同级强攻获胜',
+    const reason={poison:'两次蜂刺被挡，蜂王中毒身亡',advantage:'熊战士同级强攻获胜',counter:'海洞吸收攻击并反击获胜',
       left:'好友已离开房间',offline:'连接中断超过 15 秒'}[m.reason];
     const life=m.players.map(p=>p.life);
     text(won?'VICTORY':'DEFEAT',cx,y+117,42,won?yellow:red,'center',0,5,true);
@@ -1440,21 +1498,22 @@ function createView(host,s,arena,images,Duel) {
       button('volume:5','+',cx+186,y+383,88,68);
       if(host.fullscreen)button('full','切换全屏',cx,y+475,460,68);
     }else if(s.overlay==='help'){
-      const {x,y}=modal(tall?609:700,615,'玩法说明');
+      const {x,y}=modal(tall?609:700,664,'玩法说明');
       const notes=['听两拍选招，第三拍同时亮招。对方生命归零就赢。',
         '好友对战有 3 秒选招，未选最多再等 3 秒，超时蓄能。',
         '加时后已选的招式锁定，另一方选好就出招。'];
       notes.forEach((str,i)=>text(str,cx,y+110+32*i,20,light,'center',tall?545:633));
-      const actions=['蓄能 +1，可一直积攒','防御免费，挡住普攻和蜂刺','普攻消耗 1 点，造成 1 点伤害','破防消耗 3 点，螳螂只要 2 点','蜂刺免费两次，都被防住会反噬',
-        '海汐耗 1 点，遇防御伤 1 血，遇蓄能夺回 1 点。怕攻击，用后歇一回合'];
+      const actions=['蓄能 +1，可一直积攒','防御免费，挡住普攻和蜂刺','普攻消耗 1 点，造成 1 点伤害','破防消耗 3 点，螳螂只要 2 点','蜂刺免费两次，被防返还；洞不累计反噬，其他两次反噬',
+        '海汐耗 1 点，克防御和蓄能，与普攻抵消。怕蜂刺破防，可连续使用',
+        '洞前两次免费，之后耗 1 点；破防反击额外回能，海汐只返还'];
       actions.forEach((str,i)=>{
-        skill(i===5?7:i,x+42,y+205+i*49,40);
+        skill(i===5?7:i===6?8:i,x+42,y+205+i*49,40);
         if(i===5)lines(str,x+107,y+213+i*49,18,tall?438:481,1.22,blue);
         else text(str,x+107,y+225+i*49,22,'#fff','left',460);
       });
       const b=tall?246:277;
-      button('cue','提示音 · '+({clap:'拍手',bell:'钟声',none:'关闭'}[s.prefs.cue]),cx-b/2-9,y+517,b,60);
-      button('motion',s.prefs.motion==='full'?'动态效果 · 开':'动态效果 · 减弱',cx+b/2+9,y+517,b,60);
+      button('cue','提示音 · '+({clap:'拍手',bell:'钟声',none:'关闭'}[s.prefs.cue]),cx-b/2-9,y+566,b,60);
+      button('motion',s.prefs.motion==='full'?'动态效果 · 开':'动态效果 · 减弱',cx+b/2+9,y+566,b,60);
     } else if(s.overlay==='quit'||s.overlay==='pause'){
       const online=s.overlay==='quit';
       const {y}=modal(527,online?392:478,online?'退出本局？':'已暂停');
@@ -1682,7 +1741,6 @@ function startMini(host,Duel,Arena,AudioKit,createView,Replay) {
     const player=m.players[0];
     if(!Duel.canUse(player,index)){
       if(index===4){if(player.hero==='queen')tip('蜂刺已用完',670);}
-      else if(index===5&&player.ebbing)tip('退潮中 · 下回合可用',840);
       else tip('还差 '+(Duel.costFor(player,index)-player.energy)+' 点能量',670);
       return;
     }

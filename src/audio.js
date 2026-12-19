@@ -111,7 +111,7 @@ class AudioKit {
       this.burst(4600, 1000, .32, .9);
       this.tone(1060, 910, .31, .28);
       this.tone(1662, 1700, .47, .15);
-    } else if (kind === 'break' || kind === 'hit' || kind === 'advantage') {
+    } else if (kind === 'break' || kind === 'hit' || kind === 'advantage' || kind === 'counter') {
       this.tone(150, 41, .43, .87);
       this.tone(285, 76, .19, .36, .006, 'triangle');
       this.burst(1110, 145, .35, 1.6);

@@ -23,7 +23,8 @@ const ORBS = {
   queen:  {color:'#ce48ff', back:[.224,.596], front:[-.10,.51]},
   bear:   {color:'#ff7926', back:[.216,.630], front:[-.09,.51]},
   aobing: {color:'#19eaff', back:[.284,.438], front:[-.234,.235]},
-  mantis: {color:'#8fff39', back:[.250,.586], front:[-.177,.586]}
+  mantis: {color:'#8fff39', back:[.250,.586], front:[-.177,.586]},
+  hole: {color:'#3aa9ff', back:[0,.45], front:[0,.45]}
 };
 const TEAMS = ['#08dfff', '#ff572c'];
 const TAU = 2 * Math.PI;
@@ -125,6 +126,14 @@ class Arena {
 
   person(actor) {
     const {side,hero,pose,x,y,size,home,dead} = actor;
+    if(hero==='hole'){
+      const radius=size*.30,cy=y-size*.45;
+      const c=this.c;c.save();if(dead)c.globalAlpha=1-dead*.82;
+      this.glow(x,cy,radius*1.35,'#168cff',.7);
+      this.ellipse(x,cy,radius,radius,'#3aa9ff');
+      this.ellipse(x,cy,radius*.84,radius*.84,'#000208');
+      c.restore();return;
+    }
     const sheet = hero + (!home && !side ? '-back' : '');
     const [left,top,right,bottom,pivot,base] = FRAMES[sheet][pose];
     const s = size / 604;
@@ -273,17 +282,18 @@ class Arena {
     const reduced = state.prefs.motion === 'reduced';
     const result = home ? null : state.result;
     const move = result ? result.used[side] : -1;
+    const attack = move>=2 && move!==6;
     const clap = !home && !result && p<.29;
     a.move = move;
-    a.pose = result && p < .90 ? (move>=2 ? 3 : move+1) : clap ? 1 : 0;
+    a.pose = result && p < .90 ? (attack ? 3 : move+1) : clap ? 1 : 0;
     // An arcing leap follows the same diagonal as the line between the bases.
-    const dash = move >= 2 ? easeOut(p/.31)*(1-easeOut((p-.65)/.35)) : 0;
+    const dash = attack ? easeOut(p/.31)*(1-easeOut((p-.65)/.35)) : 0;
     const recoil = result?.hit===side && t>0 ? Math.sin(Math.PI*clamp01(t/.91)) : 0;
     const travel = ((queen ? .12:.27)*dash-.11*recoil) * size * (reduced ? .15:1);
     a.x+=dir*travel;
     a.ground-=dir*travel*.25;
     const lift = queen ? .117 + (reduced ? 0 : .022*Math.sin(time*3.4+side)) : 0;
-    const leap = !reduced && move>=2 ? .06*Math.sin(Math.PI*clamp01(p/.32)) : 0;
+    const leap = !reduced && attack ? .06*Math.sin(Math.PI*clamp01(p/.32)) : 0;
     a.dead = result?.winner===1-side ? easeOut((t-.15)/.85) : 0;
     a.y = a.ground-size*(lift*(1-a.dead) + leap + .055*recoil);
     if (recoil && result.kind !== 'poison') a.pose = 0;
@@ -448,8 +458,8 @@ class Arena {
     const phase = clamp01((p-.092)/(.39-.092));
     for (const actor of actors) {
       const {move,side,dir,x,y,size,queen,color} = actor;
-      if (move<2 || p<.092 || t>=0) continue;
-      const both = actors[1-side].move>=2;
+      if (move<2 || move===6 || p<.092 || t>=0) continue;
+      const both = actors[1-side].move>=2 && actors[1-side].move!==6;
       const wins = result.leader===side;
       if (both && !wins && target && phase>=.5) continue;
       const launch = [x+dir*size*(queen ? .31:.39), y-size*(queen ? .28:actor.hero==='aobing' ? .67:.47)];
@@ -521,7 +531,7 @@ class Arena {
     const home=state.page==='home';
     const reduced=state.prefs.motion==='reduced';
     const result=home?null:state.result;
-    const impact=result && result.used.some(m=>m>=2);
+    const impact=result && result.used.some(m=>m>=2&&m!==6);
     const t=(p-.39)/.61;
     const shake=!reduced && impact && t>=0 ? Math.pow(1-t,5)*h*.009 : 0;
     c.clearRect(0,0,w,h);

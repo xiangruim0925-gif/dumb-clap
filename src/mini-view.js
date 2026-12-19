@@ -47,7 +47,23 @@ function createView(host,s,arena,images,Duel) {
     c.save();shape(x,y,b,d,r);c.clip();c.drawImage(img,sx,sy,sw,sh,x,y,b,d);c.restore();
     if(stroke)box(x,y,b,d,r,null,stroke,line);
   }
+  function holeArt(x,y,size){
+    c.save();shape(x,y,size,size,Math.round(size*.17));c.clip();
+    c.fillStyle='#000208';c.fillRect(x,y,size,size);
+    c.shadowColor='#168cff';c.shadowBlur=size*.16;
+    c.strokeStyle='#3aa9ff';c.lineWidth=Math.max(2,size*.075);
+    c.beginPath();c.arc(x+size/2,y+size/2,size*.37,0,Math.PI*2);c.stroke();
+    c.shadowBlur=0;c.strokeStyle='#b0eaff';c.lineWidth=Math.max(1,size*.018);
+    c.beginPath();c.arc(x+size/2,y+size/2,size*.41,Math.PI*1.1,Math.PI*1.75);c.stroke();
+    c.restore();
+  }
   function portrait(id,x,y,size,active,color=blue){
+    if(id==='hole'){
+      box(x,y,size,size,12,'#000208');
+      holeArt(x,y,size);
+      box(x,y,size,size,12,null,active?color:'#8595b7',active?4:1.6);
+      return;
+    }
     const [a,b,sw]=face[id];
     box(x,y,size,size,12,fade(y,size,ink,active?color:'#465376'));
     c.save();
@@ -57,6 +73,7 @@ function createView(host,s,arena,images,Duel) {
     c.restore();
   }
   function skill(i,x,y,size) {
+    if(i===8){holeArt(x,y,size);box(x,y,size,size,Math.round(size*.17),'#edf6ff9c',1.8);return;}
     const im=i===7?images['tide-art']:i===6?images['mantis-art']:images.glyphs;
     const n=i>=6?im.width:im.width/3;
     const m=i>=6?0:i;
@@ -192,14 +209,15 @@ function createView(host,s,arena,images,Duel) {
     const px=x+(tall?18:100);
     text(hero.trait,px,yy+9,19,'#ffe38d','left');
     const notes={
-      queen:'开局两次免费蜂刺。两次都被防住，蜂王中毒身亡。',
+      queen:'蜂刺被防会返还；洞不累计反噬，其他两次反噬。',
       bear:'同级攻击对撞获胜。两只熊同级对撞时互相抵消。',
-      mantis:'破防只需 2 点能量，两次蓄能之间可以穿插防御。'
+      mantis:'开局 1 能量，破防只需 2 点，蓄能之间可穿插防御。',
+      hole:'前两次免费，之后耗 1 能量；破防反击额外回能，海汐只返还。'
     };
     const width=bw-(px-x)-13;
     if(person.hero==='aobing'){
-      text('替代破防，耗 1 能。遇防御扣对方 1 血，',px,yy+37,17,light,'left',width,0,false,600);
-      text('遇蓄能夺能。怕攻击，隔回合可用。',px,yy+60,17,light,'left',width,0,false,600);
+      text('开局 1 能量。海汐耗 1 能，克防御蓄能，',px,yy+37,17,light,'left',width,0,false,600);
+      text('与普攻抵消，怕蜂刺破防，可连续使用。',px,yy+60,17,light,'left',width,0,false,600);
     }else lines(notes[person.hero],px,yy+37,tall?18:17,width,1.28);
   }
   function menu(){
@@ -277,7 +295,7 @@ function createView(host,s,arena,images,Duel) {
       box(px+5+dx,y+37,(bar-5)/3-5,18,4,alive?fade(y+37,18,clr,side?'#f53736':'#049cff'):'#344260');
     }
     const cost=Duel.costFor(p,Duel.skillsFor(p)[3]), risk=Duel.atRisk(p);
-    const trait=p.hero==='aobing'?(p.ebbing?'海汐 · 退潮':'海汐 · 1 能量'):p.hero==='queen'?(risk?'再挡反噬':'蜂刺 ×'+p.stings):p.hero==='mantis'?'双镰 · 2 点破防':'强攻 · 同级胜';
+    const trait=p.hero==='aobing'?'海汐 · 1 能量':p.hero==='queen'?(risk?'再挡反噬':'蜂刺 ×'+p.stings):p.hero==='mantis'?'双镰 · 2 点破防':p.hero==='hole'?(p.holes?'洞 ×'+p.holes:'洞 · 1 点能量'):'强攻 · 同级胜';
     const bw=Math.min(bar,276);
     const ox=side?px+bar-bw:px;
     box(ox,y+62,bw,36,9,'#0b1736ee');
@@ -305,7 +323,7 @@ function createView(host,s,arena,images,Duel) {
       skill(i===5?7:dual?6:i,tall?x+(bw-size)/2:x+13,y+12,size);c.restore();
       const tx=tall?x+bw/2:x+bw*.714;
       text(move.name,tx,y+(tall?109:34),tall?25:24,ok?'#fff':'#9aa8ba');
-      const info=i===5&&p.ebbing?'退潮中':i===4?(p.stings?'剩 '+p.stings+' 次':'用完'):cost<0?'能量 +1':cost===0?'无消耗':'能量 −'+cost;
+      const info=i===4?(p.stings?'剩 '+p.stings+' 次':'用完'):i===6&&p.holes>0?'免费 · 剩 '+p.holes+' 次':cost<0?'能量 +1':cost===0?'无消耗':'能量 −'+cost;
       text(info,tx,y+(tall?140:65),18,!ok?'#a6afc3':i===4?'#ebb5ff':i===0?'#61f4df':i===1?blue:yellow,'center',bw*.52+15);
       if(!tall&&host.desktop) {
         box(x-6,y-8,33,29,7,'#f9fbff',ink);
@@ -389,8 +407,9 @@ function createView(host,s,arena,images,Duel) {
       for(const i of [0,1])strip(Duel.moves[r.used[i]].name,w*(i?.76:.24),
           tall?h*(i?.205:.442):h*(i?.207:.26),22,135,i?red:blue);
       const outcomes={charge:'双双蓄能',guard:'双方防御',wait:'蓄能 +1',clash:'抵消！',block:'挡住了！',
-        tide:'海汐命中！',undertow:'海汐夺能！',hit:'命中！',advantage:'强攻压制！',break:'破防！',poison:'蜂毒反噬！'};
+        tide:'海汐命中！',undertow:'海汐夺能！',hit:'命中！',advantage:'强攻压制！',break:'破防！',poison:'蜂毒反噬！',counter:'洞 · 反击！'};
       if(r.kind==='block'&&r.used.includes(4))outcomes.block='蜂刺被挡！';
+      if(r.kind==='block'&&r.used.includes(6))outcomes.block='洞 · 吸收！';
       if(r.kind==='hit'&&r.used[r.leader]===4)outcomes.hit='蜂刺命中！';
       if(hit)text(outcomes[r.kind],cx,tall?h*.32:h*.265,51,r.kind==='undertow'||r.kind==='tide'?blue:yellow,'center',w*.46,11,true);
       label=s.replay||s.room||r.winner>=0?'双方亮招':s.choice===null?'可预选下一招':'下轮 · '+Duel.moves[s.choice].name;
@@ -421,7 +440,7 @@ function createView(host,s,arena,images,Duel) {
     const replayable=s.recording?.rounds.length&&!mine?.ready;
     const d=(can?532:352)+(replayable?83:0);
     const {y}=modal(tall?568:540,d,won?'你赢了！':'惜败！');
-    const reason={poison:'两次蜂刺被挡，蜂王中毒身亡',advantage:'熊战士同级强攻获胜',
+    const reason={poison:'两次蜂刺被挡，蜂王中毒身亡',advantage:'熊战士同级强攻获胜',counter:'海洞吸收攻击并反击获胜',
       left:'好友已离开房间',offline:'连接中断超过 15 秒'}[m.reason];
     const life=m.players.map(p=>p.life);
     text(won?'VICTORY':'DEFEAT',cx,y+117,42,won?yellow:red,'center',0,5,true);
@@ -474,21 +493,22 @@ function createView(host,s,arena,images,Duel) {
       button('volume:5','+',cx+186,y+383,88,68);
       if(host.fullscreen)button('full','切换全屏',cx,y+475,460,68);
     }else if(s.overlay==='help'){
-      const {x,y}=modal(tall?609:700,615,'玩法说明');
+      const {x,y}=modal(tall?609:700,664,'玩法说明');
       const notes=['听两拍选招，第三拍同时亮招。对方生命归零就赢。',
         '好友对战有 3 秒选招，未选最多再等 3 秒，超时蓄能。',
         '加时后已选的招式锁定，另一方选好就出招。'];
       notes.forEach((str,i)=>text(str,cx,y+110+32*i,20,light,'center',tall?545:633));
-      const actions=['蓄能 +1，可一直积攒','防御免费，挡住普攻和蜂刺','普攻消耗 1 点，造成 1 点伤害','破防消耗 3 点，螳螂只要 2 点','蜂刺免费两次，都被防住会反噬',
-        '海汐耗 1 点，遇防御伤 1 血，遇蓄能夺回 1 点。怕攻击，用后歇一回合'];
+      const actions=['蓄能 +1，可一直积攒','防御免费，挡住普攻和蜂刺','普攻消耗 1 点，造成 1 点伤害','破防消耗 3 点，螳螂只要 2 点','蜂刺免费两次，被防返还；洞不累计反噬，其他两次反噬',
+        '海汐耗 1 点，克防御和蓄能，与普攻抵消。怕蜂刺破防，可连续使用',
+        '洞前两次免费，之后耗 1 点；破防反击额外回能，海汐只返还'];
       actions.forEach((str,i)=>{
-        skill(i===5?7:i,x+42,y+205+i*49,40);
+        skill(i===5?7:i===6?8:i,x+42,y+205+i*49,40);
         if(i===5)lines(str,x+107,y+213+i*49,18,tall?438:481,1.22,blue);
         else text(str,x+107,y+225+i*49,22,'#fff','left',460);
       });
       const b=tall?246:277;
-      button('cue','提示音 · '+({clap:'拍手',bell:'钟声',none:'关闭'}[s.prefs.cue]),cx-b/2-9,y+517,b,60);
-      button('motion',s.prefs.motion==='full'?'动态效果 · 开':'动态效果 · 减弱',cx+b/2+9,y+517,b,60);
+      button('cue','提示音 · '+({clap:'拍手',bell:'钟声',none:'关闭'}[s.prefs.cue]),cx-b/2-9,y+566,b,60);
+      button('motion',s.prefs.motion==='full'?'动态效果 · 开':'动态效果 · 减弱',cx+b/2+9,y+566,b,60);
     } else if(s.overlay==='quit'||s.overlay==='pause'){
       const online=s.overlay==='quit';
       const {y}=modal(527,online?392:478,online?'退出本局？':'已暂停');

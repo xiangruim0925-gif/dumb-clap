@@ -30,12 +30,16 @@ test('replay records its own heroes and choices', () => {
   });
 });
 
-test('reconstructed frames exactly match poison, advantage, break and tide', () => {
+test('reconstructed frames exactly match poison, advantage, break, clashes and tide', () => {
   const matches = [
     { heroes:['queen','bear'], rounds:[[4,1],[4,1]], kind:'poison', winner:1 },
-    { heroes:['bear','queen'], rounds:[[0,0],[2,4]], kind:'advantage', winner:-1 },
+    { heroes:['bear','queen'], rounds:[[0,0],[2,2]], kind:'advantage', winner:-1 },
     { heroes:['mantis','queen'], rounds:[[0,0],[0,0],[3,1]], kind:'break', winner:-1 },
-    { heroes:['aobing','bear'], rounds:[[0,0],[5,0],[1,0],[5,1]], kind:'tide', winner:-1 }
+    { heroes:['bear','mantis'], rounds:[[0,0],[0,0],[0,0],[3,3]], kind:'advantage', winner:-1 },
+    { heroes:['aobing','queen'], rounds:[[0,0],[5,2]], kind:'clash', winner:-1 },
+    { heroes:['aobing','bear'], rounds:[[0,0],[5,0],[1,0],[5,1]], kind:'tide', winner:-1 },
+    { heroes:['hole','bear'], rounds:[[0,0],[6,2]], kind:'counter', winner:-1 },
+    { heroes:['hole','bear'], rounds:[[0,0],[0,0],[0,0],[6,3]], kind:'counter', winner:-1 }
   ];
   for (const match of matches) {
     const { recording, expected } = record(match.heroes, match.rounds);
