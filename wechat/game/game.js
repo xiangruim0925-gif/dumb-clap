@@ -28,7 +28,7 @@ async function send(request){
   if(env){
     if(!wx.cloud?.init)return {error:'当前微信版本不支持云开发，请更新微信'};
     // The cloud function uses the caller's verified WeChat context.
-    const data={roster:4};
+    const data={roster:5};
     for(const key of ['op','code','hero','move','round','match','seq','ready']){
       if(request[key]!==undefined)data[key]=request[key];
     }

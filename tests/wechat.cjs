@@ -125,10 +125,10 @@ const host=require('../scripts/play.cjs').service();
     await press(422,329);await check('人机练习');
     // Dragon on touch: charge, then redirect the next charge on the F slot.
     await page.evaluate(()=>{Math.random=()=>0;stats.labels.length=0;});
-    await press(257,295);await check('敖饼');
+    await press(230,295);await check('敖饼');
     await press(422,259);await check('第 01 回合');
     await press(260,344);await check('第 02 回合');
-    await press(585,342);await check('海汐夺能！');await check('退潮中');
+    await press(585,342);await check('海汐夺能！');await check('海汐 · 1 能量');
     await press(795,87);await check('已暂停');
     await press(422,270);await check('人机练习');
     await press(422,212);await check('创建房间');

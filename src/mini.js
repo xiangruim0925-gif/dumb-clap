@@ -128,7 +128,7 @@ function startMini(host,Duel,Arena,AudioKit,createView,Replay) {
       syncView(room);
     } catch {
       if(old!==session)return;
-      if(joining) {seat=null;tip(host.cloud?'微信云端连接失败，请稍后重试':'房间连接失败，请确认试玩服务正在运行',2700);}
+      if(joining) {seat=null;tip(host.cloud?'云端连接失败，请稍后重试':'房间连接失败，请确认试玩服务正在运行',2700);}
       else if(id>=applied){s.network=true;pendingMove=null;}
     } finally {
       if(old===session){
@@ -188,7 +188,6 @@ function startMini(host,Duel,Arena,AudioKit,createView,Replay) {
     const player=m.players[0];
     if(!Duel.canUse(player,index)){
       if(index===4){if(player.hero==='queen')tip('蜂刺已用完',670);}
-      else if(index===5&&player.ebbing)tip('退潮中 · 下回合可用',840);
       else tip('还差 '+(Duel.costFor(player,index)-player.energy)+' 点能量',670);
       return;
     }

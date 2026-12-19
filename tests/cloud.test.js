@@ -133,9 +133,17 @@ test('staged deployment stays closed until the operator sets the AppID',async()=
     else process.env.DUMB_CLAP_APPID=previous;
   }
 });
-test('real room rules keep legacy clients together and mirror tide and ebb on both phones',async()=>{
+test('hole rooms require roster five and keep older clients isolated',async()=>{
+  const {send}=setup();
+  const created=await send('a','create',{hero:'hole',roster:5});
+  assert.equal(created.seats[0].hero,'hole');
+  assert.match((await send('b','join',{hero:'bear',roster:4})).error,/版本/);
+  const joined=await send('b','join',{hero:'bear',roster:5});
+  assert.deepEqual(joined.seats.map(p=>p.hero),['bear','hole']);
+});
+test('real room rules keep legacy clients together and mirror repeatable tide on both phones',async()=>{
   const {send,advance}=setup();
-  const current=(id,op,extra)=>send(id,op,{roster:4,...extra});
+  const current=(id,op,extra)=>send(id,op,{roster:5,...extra});
   const legacy=setup();
   await legacy.send('a','create',{hero:'queen'});
   assert.match((await legacy.send('b','join',{hero:'bear',roster:4})).error,/版本/);
@@ -148,7 +156,7 @@ test('real room rules keep legacy clients together and mirror tide and ebb on bo
   advance(TIME.lead);
   for(const [index,[m,n,kind]] of [[0,0,'charge'],[5,0,'undertow'],[0,0,'charge'],[5,1,'tide']].entries()){
     const move=(id,move,seq)=>current(id,'move',{move,match:1,round:index+1,seq});
-    if(index===2)assert.equal((await move('a',5,1)).choice,null);
+    if(index===2)assert.equal((await move('a',5,1)).choice,5);
     if(index===3)assert.equal((await move('a',3,1)).choice,null);
     await move('a',m,2);await move('b',n,2);
     advance(TIME.pick);
@@ -156,8 +164,8 @@ test('real room rules keep legacy clients together and mirror tide and ebb on bo
     assert.equal(me.result.kind,kind);
     assert.deepEqual(me.players,[...peer.players].reverse());
     assert.deepEqual(peer.result.used,[n,m]);
-    if(m===5)assert.equal(peer.players[1].ebbing,true);
-    if(kind==='undertow')assert.deepEqual(me.players.map(p=>p.energy),[1,1]);
+    if(m===5)assert.equal(peer.players[1].ebbing,undefined);
+    if(kind==='undertow')assert.deepEqual(me.players.map(p=>p.energy),[2,1]);
     if(kind==='tide')assert.equal(peer.players[0].life,2);
     advance(TIME.show);
   }

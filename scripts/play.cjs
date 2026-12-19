@@ -9,7 +9,7 @@ const {spawn}=require('node:child_process');
 const rooms=require('../src/room');
 const {renderSVG}=require('./vendor/uqr.cjs'); // uqr 0.1.3, MIT
 const root=path.resolve(__dirname,'..');
-const files=['index.html','src/duel.js','src/replay.js','src/arena.js','src/audio.js','src/mini.js','src/mini-view.js','src/web-host.js'];
+const files=['index.html','src/duel.js','src/replay.js','src/arena.js','src/audio.js','src/mini.js','src/mini-view.js','src/online-config.js','src/web-host.js'];
 const assets=new Set(require('../src/mini').resources.map(k=>'/assets/'+k+'.png'));
 const hostIP=()=>Object.entries(os.networkInterfaces())
   .filter(([name])=>!/virtual|tailscale|vethernet|meta|vmware|docker|wsl|vpn|tunnel/i.test(name))

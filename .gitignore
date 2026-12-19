@@ -14,3 +14,4 @@ wechat/project.config.json
 wechat/project.private.config.json
 wechat/cloudfunctions/friendRoom/generated/
 /dumb-clap-friends.zip
+/web/dist.html
